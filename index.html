@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cutting Tool Angles Simulator</title>
+    <!-- Load React, ReactDOM, and Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; margin: 0; padding: 0; }
+        .slider-range {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 5px;
+            background: #e2e8f0;
+            outline: none;
+        }
+        .slider-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            transition: background .15s ease-in-out;
+        }
+        .slider-range::-webkit-slider-thumb:hover { background: #2563eb; }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex justify-center items-center min-h-screen">
+
+    <div id="root" class="w-full max-w-5xl"></div>
+
+    <script type="text/babel">
+        const App = () => {
+            const [rake, setRake] = React.useState(15);
+            const [clearance, setClearance] = React.useState(10);
+            
+            // Equation: Wedge + Rake + Clearance = 90 (when rake is positive)
+            const wedge = 90 - rake - clearance;
+
+            // SVG Constants
+            const cx = 350; // Tool tip X
+            const cy = 300; // Tool tip Y
+            const L = 220;  // Length of tool sides for drawing
+
+            // Vectors for tool faces
+            const faceAngle = -90 + rake;
+            const flankAngle = -clearance;
+            
+            const vxf = Math.cos(faceAngle * Math.PI / 180);
+            const vyf = Math.sin(faceAngle * Math.PI / 180);
+            
+            const vxc = Math.cos(flankAngle * Math.PI / 180);
+            const vyc = Math.sin(flankAngle * Math.PI / 180);
+
+            // Tool Polygon Points (Parallelogram)
+            const pFace = { x: cx + L * vxf, y: cy + L * vyf };
+            const pFlank = { x: cx + L * vxc, y: cy + L * vyc };
+            const pBack = { x: pFace.x + L * vxc, y: pFace.y + L * vyc };
+
+            // Helper to draw SVG Arcs
+            const describeArc = (x, y, radius, startAngle, endAngle) => {
+                let startA = startAngle;
+                let endA = endAngle;
+                if (startA > endA) {
+                    startA = endAngle;
+                    endA = startAngle;
+                }
+                const polarToCartesian = (centerX, centerY, r, angleInDegrees) => {
+                    const angleInRadians = (angleInDegrees) * Math.PI / 180.0;
+                    return {
+                        x: centerX + (r * Math.cos(angleInRadians)),
+                        y: centerY + (r * Math.sin(angleInRadians))
+                    };
+                };
+                const start = polarToCartesian(x, y, radius, endA);
+                const end = polarToCartesian(x, y, radius, startA);
+                const largeArcFlag = endA - startA <= 180 ? "0" : "1";
+                return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} 0 ${end.x} ${end.y}`;
+            };
+
+            // Get label positions (bisecting the angles)
+            const getLabelPos = (startAngle, endAngle, radius) => {
+                const midAngle = (startAngle + endAngle) / 2;
+                return {
+                    x: cx + radius * Math.cos(midAngle * Math.PI / 180),
+                    y: cy + radius * Math.sin(midAngle * Math.PI / 180)
+                };
+            };
+
+            const rakeLabel = getLabelPos(-90, faceAngle, 140);
+            const clearanceLabel = getLabelPos(0, flankAngle, 160);
+            const wedgeLabel = getLabelPos(faceAngle, flankAngle, 110);
+
+            // Dynamic text for Wedge Angle
+            let wedgeStatus = "";
+            let wedgeColor = "";
+            if (wedge < 50) {
+                wedgeStatus = "มีดคมและบางมาก: เฉือนง่ายสุดๆ แต่เสี่ยงบิ่นหรือหักได้ง่าย";
+                wedgeColor = "text-orange-600";
+            } else if (wedge <= 70) {
+                wedgeStatus = "สมดุลและมาตรฐาน: แข็งแรงพอดี คายเศษได้ดี (เหมาะกับงานทั่วไป)";
+                wedgeColor = "text-emerald-600";
+            } else {
+                wedgeStatus = "มุมลิ่มกว้างหนา: ทนแรงกระแทกได้เยี่ยม แต่ใช้แรงดันเครื่องจักรสูง";
+                wedgeColor = "text-indigo-600";
+            }
+
+            return (
+                <div class="bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row">
+                    
+                    {/* Visualizer Area (SVG) */}
+                    <div class="w-full md:w-3/5 bg-slate-50 relative border-b md:border-b-0 md:border-r border-slate-200">
+                        {/* Title Overlay */}
+                        <div class="absolute top-4 left-6 z-10">
+                            <h2 class="text-xl font-bold text-slate-800">เครื่องมือวิเคราะห์รูปทรงใบมีด (Tool Geometry)</h2>
+                            <p class="text-sm text-slate-500">สังเกตความสัมพันธ์: มุมคาย + มุมตัด + มุมหลบ = 90°</p>
+                        </div>
+
+                        <svg viewBox="0 0 700 500" class="w-full h-full min-h-[400px]">
+                            <defs>
+                                <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                                    <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#e2e8f0" strokeWidth="0.5"/>
+                                </pattern>
+                                <linearGradient id="toolGradient" x1="0" y1="0" x2="1" y2="1">
+                                    <stop offset="0%" stopColor="#cbd5e1" />
+                                    <stop offset="100%" stopColor="#94a3b8" />
+                                </linearGradient>
+                                <linearGradient id="workpieceGradient" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#f59e0b" />
+                                    <stop offset="100%" stopColor="#d97706" />
+                                </linearGradient>
+                            </defs>
+                            
+                            {/* Grid Background */}
+                            <rect width="100%" height="100%" fill="url(#grid)" />
+
+                            {/* Workpiece */}
+                            {/* Uncut material on left, Machined on right. Tool moves Left. */}
+                            <path d={`M 0 200 L ${cx} 200 L ${cx} ${cy} L 700 ${cy} L 700 500 L 0 500 Z`} 
+                                  fill="url(#workpieceGradient)" stroke="#b45309" strokeWidth="3" />
+                            <text x="50" y="450" fill="#fff" fontSize="22" fontWeight="bold" opacity="0.8">ชิ้นงาน (Workpiece)</text>
+                            
+                            {/* Machined Surface Line */}
+                            <line x1={cx} y1={cy} x2="700" y2={cy} stroke="#64748b" strokeWidth="2" strokeDasharray="5,5" />
+                            <text x="520" y={cy + 25} fill="#64748b" fontSize="14">แนวผิวที่ถูกตัดแล้ว (Horizontal)</text>
+
+                            {/* Normal Line (Vertical) */}
+                            <line x1={cx} y1={cy} x2={cx} y2="40" stroke="#64748b" strokeWidth="2" strokeDasharray="5,5" />
+                            <text x={cx - 165} y="80" fill="#64748b" fontSize="14">ระนาบตั้งฉากอ้างอิง (Normal)</text>
+
+                            {/* Cutting Tool */}
+                            <path d={`M ${cx} ${cy} L ${pFace.x} ${pFace.y} L ${pBack.x} ${pBack.y} L ${pFlank.x} ${pFlank.y} Z`} 
+                                  fill="url(#toolGradient)" stroke="#475569" strokeWidth="3" 
+                                  style={{ filter: "drop-shadow(3px 5px 4px rgba(0,0,0,0.2))" }}/>
+                            <text x={pBack.x - 120} y={pBack.y + 70} fill="#334155" fontSize="20" fontWeight="bold">ใบมีด (Tool)</text>
+
+                            {/* --- ANGLES & ARCS --- */}
+                            
+                            {/* Rake Angle */}
+                            <path d={describeArc(cx, cy, 120, -90, faceAngle)} fill="none" stroke="#3b82f6" strokeWidth="4" />
+                            <circle cx={rakeLabel.x} cy={rakeLabel.y} r="18" fill="#eff6ff" stroke="#3b82f6" strokeWidth="2" />
+                            <text x={rakeLabel.x} y={rakeLabel.y + 5} fill="#1d4ed8" fontSize="16" fontWeight="bold" textAnchor="middle">α</text>
+
+                            {/* Clearance Angle */}
+                            <path d={describeArc(cx, cy, 140, flankAngle, 0)} fill="none" stroke="#22c55e" strokeWidth="4" />
+                            <circle cx={clearanceLabel.x} cy={clearanceLabel.y} r="18" fill="#f0fdf4" stroke="#22c55e" strokeWidth="2" />
+                            <text x={clearanceLabel.x} y={clearanceLabel.y + 5} fill="#15803d" fontSize="16" fontWeight="bold" textAnchor="middle">γ</text>
+
+                            {/* Wedge Angle */}
+                            <path d={describeArc(cx, cy, 85, faceAngle, flankAngle)} fill="none" stroke="#f97316" strokeWidth="4" />
+                            <circle cx={wedgeLabel.x} cy={wedgeLabel.y} r="18" fill="#fff7ed" stroke="#f97316" strokeWidth="2" />
+                            <text x={wedgeLabel.x} y={wedgeLabel.y + 5} fill="#c2410c" fontSize="16" fontWeight="bold" textAnchor="middle">β</text>
+                            
+                            {/* Highlight point */}
+                            <circle cx={cx} cy={cy} r="5" fill="#ef4444" />
+                        </svg>
+                    </div>
+
+                    {/* Control Panel Area */}
+                    <div class="w-full md:w-2/5 p-6 md:p-8 flex flex-col justify-between bg-white">
+                        
+                        <div>
+                            <h3 class="text-2xl font-bold text-slate-800 mb-6">แผงควบคุม (Controls)</h3>
+
+                            {/* Rake Slider */}
+                            <div class="mb-8">
+                                <div class="flex justify-between items-end mb-2">
+                                    <label class="font-bold text-blue-600 flex items-center gap-2">
+                                        <span class="inline-block w-6 h-6 rounded-full bg-blue-100 text-center leading-6 border border-blue-300">α</span> 
+                                        มุมคาย (Rake Angle)
+                                    </label>
+                                    <span class="text-xl font-black text-blue-600">{rake}°</span>
+                                </div>
+                                <input type="range" min="-10" max="35" value={rake} onChange={(e) => setRake(Number(e.target.value))} class="slider-range" />
+                                <p class="text-xs text-slate-500 mt-2">
+                                    มุมด้านหน้ามีด: ค่าบวกช่วยให้เศษไหลลื่นออกง่าย ลดแรงปะทะ แต่ถ้ามากไปปลายมีดจะบาง
+                                </p>
+                            </div>
+
+                            {/* Clearance Slider */}
+                            <div class="mb-8">
+                                <div class="flex justify-between items-end mb-2">
+                                    <label class="font-bold text-green-600 flex items-center gap-2">
+                                        <span class="inline-block w-6 h-6 rounded-full bg-green-100 text-center leading-6 border border-green-300">γ</span> 
+                                        มุมหลบ (Clearance Angle)
+                                    </label>
+                                    <span class="text-xl font-black text-green-600">{clearance}°</span>
+                                </div>
+                                <input type="range" min="5" max="25" value={clearance} onChange={(e) => setClearance(Number(e.target.value))} class="slider-range [&::-webkit-slider-thumb]:bg-green-500" />
+                                <p class="text-xs text-slate-500 mt-2">
+                                    มุมใต้ท้องมีด: ต้องยกหนีเพื่อไม่ให้ส้นมีดครูดกับชิ้นงานที่เพิ่งตัดเสร็จจนเกิดความร้อน
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Wedge Result Card */}
+                        <div class="bg-orange-50 border border-orange-200 rounded-xl p-5 shadow-sm mt-4">
+                            <div class="flex justify-between items-center mb-1">
+                                <h4 class="font-bold text-orange-700 flex items-center gap-2">
+                                    <span class="inline-block w-6 h-6 rounded-full bg-orange-200 text-center leading-6 text-orange-800">β</span>
+                                    มุมตัด/มุมลิ่ม (Wedge Angle)
+                                </h4>
+                                <span class="text-3xl font-black text-orange-600">{wedge}°</span>
+                            </div>
+                            <div class="w-full bg-orange-200 h-1.5 rounded-full my-3">
+                                <div class="bg-orange-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${(wedge / 90) * 100}%` }}></div>
+                            </div>
+                            <p class={`text-sm font-medium ${wedgeColor} mt-2 leading-relaxed`}>
+                                {wedgeStatus}
+                            </p>
+                            <p class="text-xs text-orange-600/70 mt-3 border-t border-orange-200 pt-2 font-mono">สูตร: 90° - α({rake}°) - γ({clearance}°) = β({wedge}°)</p>
+                        </div>
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
